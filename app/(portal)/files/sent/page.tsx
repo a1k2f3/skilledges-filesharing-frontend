@@ -51,7 +51,7 @@ export default function SentFilesPage() {
 		sharesByFile.set(share.file._id, existing);
 	}
 
-	return <><PageHeader eyebrow="File library" title="Sent files" description="Order outputs are grouped with their matching source files." />
+	return <><PageHeader eyebrow="File library" title="Sent files" description="Track each file you sent, who received it, and when it was viewed." />
 		{error && <p className="form-error">{error}</p>}
 		<section className="panel"><div className="panel-heading"><div><p className="eyebrow">Designer deliveries</p><h2>Sent by order</h2></div><span className="team-count">{orderFolders.reduce((count, folder) => count + folder.outputCount, 0)} files</span></div><div className="sender-folders">{orderFolders.length ? orderFolders.map(({ order, sourceFiles, outputCount }) => {
 			const receivedSources = sourceFiles.length;

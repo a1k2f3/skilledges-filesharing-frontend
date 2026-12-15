@@ -260,11 +260,11 @@ export default function FilesPage() {
 		<section className="panel">
 			<div className="panel-heading">
 				<div><p className="eyebrow">Your file library</p><h2>Received files</h2></div>
-				<span className="team-count">{user.role === "admin" ? receivedFiles.length : receivedShares.length + receivedFiles.length} files</span>
+				<span className="team-count">{receivedShares.length + receivedFiles.length} files</span>
 			</div>
 
-			{user.role !== "admin" && receivedShares.length > 0 && <section className="received-file-group">
-				<div className="received-file-group-heading"><h3>Shared with you</h3><span>{receivedShares.length}</span></div>
+			{receivedShares.length > 0 && <section className="received-file-group">
+				<div className="received-file-group-heading"><h3>{user.role === "admin" ? "Files received from customers and designers" : "Shared with you"}</h3><span>{receivedShares.length}</span></div>
 				<div className="file-bulk-actions">
 					<label><input type="checkbox" checked={selectedReceivedShares.length === receivedShares.length} onChange={(event) => setSelectedReceivedShares(event.target.checked ? receivedShares.map((share) => share._id) : [])} /> Select all</label>
 					<button className="text-button" type="button" disabled={!selectedReceivedShares.length || downloadingFiles} onClick={() => void downloadSharedFiles(selectedReceivedShares)}>{downloadingFiles ? "Preparing ZIP..." : `Download selected (${selectedReceivedShares.length})`}</button>
