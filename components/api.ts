@@ -146,6 +146,10 @@ export function listFiles() {
   return request<ApiFile[]>("/files");
 }
 
+export function deleteFile(fileId: string) {
+  return request<{ message: string }>(`/files/${encodeURIComponent(fileId)}`, { method: "DELETE" });
+}
+
 export function listOrders() {
   return request<ApiOrder[]>("/orders");
 }

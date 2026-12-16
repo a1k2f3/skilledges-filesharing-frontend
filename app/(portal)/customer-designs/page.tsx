@@ -2,7 +2,7 @@
 
 import Chart from "chart.js/auto";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { bulkDeleteFiles, downloadFile, listFiles, type ApiFile } from "@/components/api";
+import { bulkDeleteFiles, downloadFile, downloadFilesAsZip, listFiles, type ApiFile } from "@/components/api";
 import { FileImagePreview } from "@/components/file-image-preview";
 import { usePortal } from "@/components/portal-context";
 import { LoadingIndicator, PageHeader } from "@/components/portal-ui";
@@ -29,6 +29,8 @@ export default function CustomerDesignsPage() {
 	const [downloadingFile, setDownloadingFile] = useState("");
 	const [deletingCustomerFiles, setDeletingCustomerFiles] = useState(false);
 	const [deletingCustomerId, setDeletingCustomerId] = useState("");
+	const [downloadingSelectedCustomerId, setDownloadingSelectedCustomerId] = useState("");
+	const [selectedCustomerFileIds, setSelectedCustomerFileIds] = useState<string[]>([]);
 	const [deleteMessage, setDeleteMessage] = useState("");
 	const [selectedCustomerId, setSelectedCustomerId] = useState("");
 	const [reportDates, setReportDates] = useState(getDefaultReportDates);
@@ -153,12 +155,51 @@ export default function CustomerDesignsPage() {
 		try {
 			const result = await bulkDeleteFiles({ ownerId: customerId, deleteAll: true });
 			await refreshCustomerFiles();
+			const deletedIds = customerFiles.map((file) => file._id);
+			setSelectedCustomerFileIds((current) => current.filter((fileId) => !deletedIds.includes(fileId)));
 			setDeleteMessage(`${result.deletedCount} design${result.deletedCount === 1 ? "" : "s"} deleted from ${customerName}'s folder${result.failedCount ? `; ${result.failedCount} could not be removed` : ""}.`);
 		} catch (requestError) {
 			setDeleteMessage(requestError instanceof Error ? requestError.message : `Unable to delete designs from ${customerName}'s folder.`);
 		} finally {
 			setDeletingCustomerId("");
 		}
+	}
+
+	async function downloadSelectedCustomerFiles(customerId: string, customerFiles: ApiFile[]) {
+		const selectedFiles = customerFiles.filter((file) => selectedCustomerFileIds.includes(file._id));
+		if (!selectedFiles.length) return;
+		setDownloadingSelectedCustomerId(customerId);
+		setError("");
+		try {
+			const date = new Date().toISOString().slice(0, 10);
+			await downloadFilesAsZip(selectedFiles.map((file) => ({ fileId: file._id, filename: file.originalName })), `customer-designs-${date}.zip`);
+		} catch (requestError) {
+			setError(requestError instanceof Error ? requestError.message : "Unable to download selected customer designs.");
+		} finally {
+			setDownloadingSelectedCustomerId("");
+		}
+	}
+
+	async function deleteSelectedCustomerFiles(customerId: string, customerName: string, customerFiles: ApiFile[]) {
+		const selectedFiles = customerFiles.filter((file) => selectedCustomerFileIds.includes(file._id));
+		if (!selectedFiles.length || customerId === "unknown-customer" || !window.confirm(`Delete ${selectedFiles.length} selected design${selectedFiles.length === 1 ? "" : "s"} from ${customerName}'s folder? This cannot be undone.`)) return;
+		setDeletingCustomerId(customerId);
+		setDeleteMessage("");
+		try {
+			const result = await bulkDeleteFiles({ ownerId: customerId, fileIds: selectedFiles.map((file) => file._id) });
+			await refreshCustomerFiles();
+			const selectedIds = selectedFiles.map((file) => file._id);
+			setSelectedCustomerFileIds((current) => current.filter((fileId) => !selectedIds.includes(fileId)));
+			setDeleteMessage(`${result.deletedCount} design${result.deletedCount === 1 ? "" : "s"} deleted from ${customerName}'s folder${result.failedCount ? `; ${result.failedCount} could not be removed` : ""}.`);
+		} catch (requestError) {
+			setDeleteMessage(requestError instanceof Error ? requestError.message : `Unable to delete selected designs from ${customerName}'s folder.`);
+		} finally {
+			setDeletingCustomerId("");
+		}
+	}
+
+	function toggleCustomerFile(fileId: string) {
+		setSelectedCustomerFileIds((current) => current.includes(fileId) ? current.filter((id) => id !== fileId) : [...current, fileId]);
 	}
 
 	async function deleteAllCustomerFiles() {
@@ -173,6 +214,7 @@ export default function CustomerDesignsPage() {
 				return result;
 			}));
 			await refreshCustomerFiles();
+			setSelectedCustomerFileIds([]);
 			const totals = results.reduce((summary, result, index) => {
 				if (result.status === "fulfilled") {
 					summary.deletedCount += result.value.deletedCount;
@@ -223,20 +265,32 @@ export default function CustomerDesignsPage() {
 			{reportDates.start && reportDates.end && reportDates.start <= reportDates.end && <div className="logo-report-chart"><canvas ref={reportChartRef} role="img" aria-label="Daily customer design uploads" /></div>}
 			{loading ? <LoadingIndicator label="Loading customer designs..." /> : customerFolders.length ? (
 				<div className="sender-folders">
-					{customerFolders.map(([customerId, folder]) => (
+					{customerFolders.map(([customerId, folder]) => {
+						const folderFileIds = folder.files.map((file) => file._id);
+						const selectedFolderFileIds = selectedCustomerFileIds.filter((fileId) => folderFileIds.includes(fileId));
+						const allFolderFilesSelected = folderFileIds.length > 0 && selectedFolderFileIds.length === folderFileIds.length;
+						return (
 						<details className="sender-folder" key={customerId} open>
 							<summary>
 								<strong>{folder.customerName}</strong>
 								<span>{folder.username ? `@${folder.username} · ` : ""}{folder.files.length} {folder.files.length === 1 ? "design" : "designs"}</span>
 							</summary>
 							<div className="file-bulk-actions customer-design-folder-actions">
-								<button className="text-button danger-text" type="button" disabled={!folder.files.length || deletingCustomerFiles || Boolean(deletingCustomerId)} onClick={() => void deleteCustomerFolder(customerId, folder.customerName, folder.files)}>
+								<label><input type="checkbox" checked={allFolderFilesSelected} onChange={(event) => setSelectedCustomerFileIds((current) => event.target.checked ? [...new Set([...current, ...folderFileIds])] : current.filter((fileId) => !folderFileIds.includes(fileId)))} /> Select all designs in this folder</label>
+								<button className="text-button" type="button" disabled={!selectedFolderFileIds.length || deletingCustomerFiles || Boolean(deletingCustomerId) || Boolean(downloadingSelectedCustomerId)} onClick={() => void downloadSelectedCustomerFiles(customerId, folder.files)}>
+									{downloadingSelectedCustomerId === customerId ? "Preparing ZIP..." : `Download selected (${selectedFolderFileIds.length})`}
+								</button>
+								<button className="text-button danger-text" type="button" disabled={!selectedFolderFileIds.length || customerId === "unknown-customer" || deletingCustomerFiles || Boolean(deletingCustomerId) || Boolean(downloadingSelectedCustomerId)} onClick={() => void deleteSelectedCustomerFiles(customerId, folder.customerName, folder.files)}>
+									Delete selected ({selectedFolderFileIds.length})
+								</button>
+								<button className="text-button danger-text" type="button" disabled={!folder.files.length || deletingCustomerFiles || Boolean(deletingCustomerId) || Boolean(downloadingSelectedCustomerId)} onClick={() => void deleteCustomerFolder(customerId, folder.customerName, folder.files)}>
 									{deletingCustomerId === customerId ? "Deleting folder..." : "Delete all designs in this folder"}
 								</button>
 							</div>
 							<div className="file-list">
 								{folder.files.map((customerFile) => (
 									<div className="file-row" key={customerFile._id}>
+										<input type="checkbox" aria-label={`Select ${customerFile.originalName}`} checked={selectedCustomerFileIds.includes(customerFile._id)} onChange={() => toggleCustomerFile(customerFile._id)} />
 										<div className="file-meta">
 											<strong>{customerFile.originalName}</strong>
 											<span>{customerFile.format || customerFile.mimeType} · {new Date(customerFile.createdAt).toLocaleString()}</span>
@@ -251,7 +305,8 @@ export default function CustomerDesignsPage() {
 								))}
 							</div>
 						</details>
-					))}
+						);
+					})}
 				</div>
 			) : (
 				<div className="empty-state"><strong>No customer designs yet</strong><p>Files uploaded by customers will appear here in customer folders.</p></div>
