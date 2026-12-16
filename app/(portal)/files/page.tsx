@@ -43,7 +43,6 @@ export default function FilesPage() {
 	const { user, files, receivedShares, refreshFiles, refreshReceivedShares } = usePortal();
 	const [designers, setDesigners] = useState<ApiUser[]>([]);
 	const [customers, setCustomers] = useState<ApiUser[]>([]);
-	const [admins, setAdmins] = useState<ApiUser[]>([]);
 	// const [customers, setCustomers] = useState<ApiUser[]>([]);
 	const [selectedDesigners, setSelectedDesigners] = useState<Record<string, string>>({});
 	const [selectedCustomers, setSelectedCustomers] = useState<Record<string, string>>({});
@@ -58,24 +57,28 @@ export default function FilesPage() {
 	const [sharingFile, setSharingFile] = useState("");
 	const [shareMessages, setShareMessages] = useState<Record<string, string>>({});
 	const [loadError, setLoadError] = useState("");
+	const designerIds = new Set(designers.map((designer) => designer._id));
+	const visibleReceivedShares = user.role === "admin"
+		? receivedShares.filter((share) => share.sharedBy?._id && designerIds.has(share.sharedBy._id))
+		: receivedShares;
+	const sharedFileIds = new Set(visibleReceivedShares.map((share) => share.file._id));
 	const receivedFiles = user.role === "admin"
-		? files.filter((file) => file.ownerRole === "designer" || file.ownerRole === "admin")
+		? files.filter((file) => file.ownerRole === "designer" && (!file.fileKey || !sharedFileIds.has(file.fileKey)))
 		: user.role === "customer" ? files : [];
-	const uploadFolders: { ownerId?: string; name: string; files: CompletedFile[] }[] = user.role === "admin"
-		? [...designers, ...admins].map((account) => ({
+	const uploadFolders: { ownerId?: string; name: string; files: CompletedFile[]; shares: ApiFileShare[] }[] = user.role === "admin"
+		? designers.map((account) => ({
 			ownerId: account._id,
 			name: account.username || account.name,
-			files: receivedFiles.filter((file) => file.ownerId === account._id)
-		}))
-		: [{ name: user.name, files: receivedFiles }];
-
+			files: receivedFiles.filter((file) => file.ownerId === account._id),
+			shares: visibleReceivedShares.filter((share) => share.sharedBy?._id === account._id)
+		})).filter((folder) => folder.files.length || folder.shares.length)
+		: [{ name: user.name, files: receivedFiles, shares: [] }];
 	useEffect(() => {
 		if (user.role === "admin") {
-			void Promise.all([listDesigners(), listUsers("user"), listUsers("admin", true)])
-				.then(([nextDesigners, nextCustomers, nextAdmins]) => {
+			void Promise.all([listDesigners(), listUsers("user")])
+				.then(([nextDesigners, nextCustomers]) => {
 					setDesigners(nextDesigners);
 					setCustomers(nextCustomers);
-					setAdmins(nextAdmins);
 				})
 				.catch((error) => setLoadError(error instanceof Error ? error.message : "Unable to load sharing recipients."));
 		}
@@ -87,12 +90,16 @@ export default function FilesPage() {
 	}, [user.role, refreshFiles]);
 
 	useEffect(() => {
-		const unseenShareIds = receivedShares.filter((share) => !share.seenAt).map((share) => share._id);
+		const designerIds = new Set(designers.map((designer) => designer._id));
+		const sharesToMarkSeen = user.role === "admin"
+			? receivedShares.filter((share) => share.sharedBy?._id && designerIds.has(share.sharedBy._id))
+			: receivedShares;
+		const unseenShareIds = sharesToMarkSeen.filter((share) => !share.seenAt).map((share) => share._id);
 		if (!unseenShareIds.length) return;
 		void markReceivedSharesSeen(unseenShareIds)
 			.then(() => refreshReceivedShares())
 			.catch((error) => setLoadError(error instanceof Error ? error.message : "Unable to mark received files as seen."));
-	}, [receivedShares, refreshReceivedShares]);
+	}, [designers, receivedShares, refreshReceivedShares, user.role]);
 
 	async function deleteSelectedFiles(ownerId: string, ownerName: string, ownerFiles: CompletedFile[], fileIds: string[], deleteAll: boolean) {
 		if (!ownerId) return;
@@ -115,7 +122,7 @@ export default function FilesPage() {
 	async function deleteAllUploadedFiles() {
 		const foldersToDelete = uploadFolders.filter((folder) => folder.ownerId && folder.files.length);
 		const totalFiles = foldersToDelete.reduce((total, folder) => total + folder.files.length, 0);
-		if (!totalFiles || !window.confirm(`Delete all ${totalFiles} designer and admin uploaded files across ${foldersToDelete.length} folders? This cannot be undone.`)) return;
+		if (!totalFiles || !window.confirm(`Delete all ${totalFiles} designer uploaded files across ${foldersToDelete.length} folders? This cannot be undone.`)) return;
 		setDeletingFiles(true);
 		setDeleteMessage("");
 		try {
@@ -162,7 +169,7 @@ export default function FilesPage() {
 	}
 
 	function downloadSharedFiles(shareIds: string[]) {
-		const archiveFiles = receivedShares.flatMap((share) => shareIds.includes(share._id) ? [{ fileId: share.file._id, filename: share.file.originalName }] : []);
+		const archiveFiles = visibleReceivedShares.flatMap((share) => shareIds.includes(share._id) ? [{ fileId: share.file._id, filename: share.file.originalName }] : []);
 		return downloadArchive(archiveFiles);
 	}
 
@@ -175,7 +182,7 @@ export default function FilesPage() {
 	}
 
 	async function removeReceivedFile(shareId: string) {
-		const share = receivedShares.find((item) => item._id === shareId);
+		const share = visibleReceivedShares.find((item) => item._id === shareId);
 		if (!share || !window.confirm(`Remove "${share.file.originalName}" from your received files?`)) return;
 		setDeletingReceivedShare(shareId);
 		setReceivedDeleteMessage("");
@@ -260,17 +267,17 @@ export default function FilesPage() {
 		<section className="panel">
 			<div className="panel-heading">
 				<div><p className="eyebrow">Your file library</p><h2>Received files</h2></div>
-				<span className="team-count">{receivedShares.length + receivedFiles.length} files</span>
+				<span className="team-count">{visibleReceivedShares.length + receivedFiles.length} files</span>
 			</div>
 
-			{receivedShares.length > 0 && <section className="received-file-group">
-				<div className="received-file-group-heading"><h3>{user.role === "admin" ? "Files received from customers and designers" : "Shared with you"}</h3><span>{receivedShares.length}</span></div>
+			{user.role !== "admin" && visibleReceivedShares.length > 0 && <section className="received-file-group">
+				<div className="received-file-group-heading"><h3>Shared with you</h3><span>{visibleReceivedShares.length}</span></div>
 				<div className="file-bulk-actions">
-					<label><input type="checkbox" checked={selectedReceivedShares.length === receivedShares.length} onChange={(event) => setSelectedReceivedShares(event.target.checked ? receivedShares.map((share) => share._id) : [])} /> Select all</label>
+					<label><input type="checkbox" checked={selectedReceivedShares.length === visibleReceivedShares.length} onChange={(event) => setSelectedReceivedShares(event.target.checked ? visibleReceivedShares.map((share) => share._id) : [])} /> Select all</label>
 					<button className="text-button" type="button" disabled={!selectedReceivedShares.length || downloadingFiles} onClick={() => void downloadSharedFiles(selectedReceivedShares)}>{downloadingFiles ? "Preparing ZIP..." : `Download selected (${selectedReceivedShares.length})`}</button>
-					<button className="text-button" type="button" disabled={downloadingFiles} onClick={() => void downloadSharedFiles(receivedShares.map((share) => share._id))}>{downloadingFiles ? "Preparing ZIP..." : "Download all"}</button>
+					<button className="text-button" type="button" disabled={downloadingFiles} onClick={() => void downloadSharedFiles(visibleReceivedShares.map((share) => share._id))}>{downloadingFiles ? "Preparing ZIP..." : "Download all"}</button>
 				</div>
-				<div className="file-list">{receivedShares.map((share) => <ReceivedFileRow
+				<div className="file-list">{visibleReceivedShares.map((share) => <ReceivedFileRow
 					key={share._id}
 					share={share}
 					selected={selectedReceivedShares.includes(share._id)}
@@ -283,12 +290,12 @@ export default function FilesPage() {
 
 			{(user.role === "admin" || user.role === "customer") && <section className="received-file-group">
 				<div className="received-file-group-heading">
-					<h3>{user.role === "admin" ? "Designer and admin uploads" : "Your uploads"}</h3>
-					<span>{receivedFiles.length}</span>
+					<h3>{user.role === "admin" ? "Files sent by designers" : "Your uploads"}</h3>
+					<span>{receivedFiles.length + (user.role === "admin" ? visibleReceivedShares.length : 0)}</span>
 				</div>
 				{user.role === "admin" && <div className="file-bulk-actions">
 					<button className="text-button danger-text" type="button" disabled={!receivedFiles.length || deletingFiles} onClick={() => void deleteAllUploadedFiles()}>
-						{deletingFiles ? "Deleting uploads..." : `Delete all designer and admin uploads (${receivedFiles.length})`}
+						{deletingFiles ? "Deleting uploads..." : `Delete all designer uploads (${receivedFiles.length})`}
 					</button>
 				</div>}
 				{deleteMessage && <p className={deleteMessage.includes("could not") || deleteMessage.includes("Unable") ? "form-error" : "form-success"} role="status">{deleteMessage}</p>}
@@ -296,7 +303,13 @@ export default function FilesPage() {
 					const folderFileIds = folder.files.flatMap((file) => file.fileKey ? [file.fileKey] : []);
 					const selectedFolderFileIds = selectedFiles.filter((fileId) => folderFileIds.includes(fileId));
 					return <details className="sender-folder received-upload-folder" key={folder.ownerId || folder.name} open>
-						<summary><strong>{folder.name}</strong><span>{folder.files.length} {folder.files.length === 1 ? "file" : "files"}</span></summary>
+						<summary><strong>{folder.name}</strong><span>{folder.files.length + folder.shares.length} {folder.files.length + folder.shares.length === 1 ? "file" : "files"}</span></summary>
+						{user.role === "admin" && folder.shares.length > 0 && <div className="file-bulk-actions">
+							<label><input type="checkbox" checked={folder.shares.every((share) => selectedReceivedShares.includes(share._id))} onChange={(event) => setSelectedReceivedShares((current) => event.target.checked ? [...new Set([...current, ...folder.shares.map((share) => share._id)])] : current.filter((shareId) => !folder.shares.some((share) => share._id === shareId)))} /> Select designer shares</label>
+							<button className="text-button" type="button" disabled={!folder.shares.some((share) => selectedReceivedShares.includes(share._id)) || downloadingFiles} onClick={() => void downloadSharedFiles(folder.shares.filter((share) => selectedReceivedShares.includes(share._id)).map((share) => share._id))}>Download selected shares</button>
+							<button className="text-button" type="button" disabled={downloadingFiles} onClick={() => void downloadSharedFiles(folder.shares.map((share) => share._id))}>Download all shares</button>
+						</div>}
+						{folder.shares.length > 0 && <div className="file-list">{folder.shares.map((share) => <ReceivedFileRow key={share._id} share={share} selected={selectedReceivedShares.includes(share._id)} onToggle={toggleReceivedShare} />)}</div>}
 						{user.role === "admin" && folder.ownerId && <div className="file-bulk-actions">
 							<label><input type="checkbox" checked={Boolean(folderFileIds.length) && selectedFolderFileIds.length === folderFileIds.length} onChange={(event) => setSelectedFiles((current) => event.target.checked ? [...new Set([...current, ...folderFileIds])] : current.filter((fileId) => !folderFileIds.includes(fileId)))} /> Select all</label>
 							<button className="text-button" type="button" disabled={!selectedFolderFileIds.length || downloadingFiles} onClick={() => void downloadUploadedFiles(selectedFolderFileIds)}>{downloadingFiles ? "Preparing ZIP..." : `Download selected (${selectedFolderFileIds.length})`}</button>
@@ -306,7 +319,7 @@ export default function FilesPage() {
 						</div>}
 						<div className="file-list">{folder.files.map(renderUploadedFile)}</div>
 					</details>;
-				}) : <div className="empty-state"><strong>{user.role === "admin" ? "No designer folders found" : "No uploads found"}</strong></div>}
+				}) : <div className="empty-state"><strong>{user.role === "admin" ? "No designer files found" : "No uploads found"}</strong></div>}
 			</section>}
 			{receivedShares.length === 0 && receivedFiles.length === 0 && user.role === "designer" && <div className="empty-state"><strong>No received files yet</strong><p>Files shared with you will appear here.</p></div>}
 		</section>
