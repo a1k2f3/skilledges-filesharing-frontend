@@ -34,7 +34,7 @@ type PortalContextValue = {
   user: User; users: Record<string, User>; orders: Order[]; files: CompletedFile[]; receivedShares: ApiFileShare[]; notifications: ApiNotification[];
   addOrder: (order: Order) => Promise<void>; updateOrder: (id: string, patch: Partial<Order>) => Promise<void>;
   assignOrder: (id: string, designerId: string) => Promise<void>; attachOrderDeliverables: (id: string, sourceFileId: string, files: { fileKey: string; name: string }[]) => Promise<void>; removeOrder: (id: string) => Promise<void>; addFile: (file: CompletedFile) => void;
-  refreshFiles: () => Promise<void>; refreshReceivedShares: () => Promise<void>;
+  refreshFiles: () => Promise<void>; refreshReceivedShares: () => Promise<void>; removeReceivedShare: (shareId: string) => void;
   markNotificationRead: (notificationId: string) => Promise<void>; markAllNotificationsRead: () => Promise<void>;
   updateProfile: (updates: { name: string; email: string | null; whatsappNumber: string | null }) => Promise<void>;
   updatePassword: (password: string) => void; logout: () => void;
@@ -101,6 +101,9 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const refreshReceivedShares = useCallback(async () => {
     setReceivedShares(await listReceivedShares());
   }, []);
+  const removeReceivedShare = (shareId: string) => {
+    setReceivedShares((current) => current.filter((share) => share._id !== shareId));
+  };
   const refreshOrders = useCallback(async () => {
     setOrders((await listOrders()).map(mapOrder));
   }, []);
@@ -254,7 +257,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     <p>Loading your workspace...</p>
     <span className="workspace-loading-track" aria-hidden="true"><span /></span>
   </main>;
-  return <PortalContext.Provider value={{ user, users, orders, files, receivedShares, notifications, addOrder, updateOrder, assignOrder, attachOrderDeliverables, removeOrder, addFile, refreshFiles, refreshReceivedShares, markNotificationRead, markAllNotificationsRead, updateProfile, updatePassword, logout }}>{children}</PortalContext.Provider>;
+  return <PortalContext.Provider value={{ user, users, orders, files, receivedShares, notifications, addOrder, updateOrder, assignOrder, attachOrderDeliverables, removeOrder, addFile, refreshFiles, refreshReceivedShares, removeReceivedShare, markNotificationRead, markAllNotificationsRead, updateProfile, updatePassword, logout }}>{children}</PortalContext.Provider>;
 }
 
 export function usePortal() {
