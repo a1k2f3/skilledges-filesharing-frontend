@@ -46,9 +46,9 @@ export default function DashboardPage() {
     { label: "Pending", value: visible.filter((order) => order.status === "Pending").length, tone: "amber" },
     { label: "In design", value: visible.filter((order) => order.status === "In Design").length, tone: "violet" },
     { label: "Completed", value: completed, tone: "green" },
-    ...(user.role === "designer" ? [
-      { label: "Logos received", value: visible.reduce((total, order) => total + (order.sourceFiles?.length || 0), 0), tone: "blue", caption: "Across assigned orders" },
-      { label: "Logos sent", value: visible.reduce((total, order) => total + (order.sourceFiles || []).reduce((count, file) => count + (file.deliverables?.length || 0), 0), 0), tone: "green", caption: "Across assigned orders" }
+    ...(user.role === "designer" || user.role === "admin" ? [
+      { label: "Logos received", value: visible.reduce((total, order) => total + (order.sourceFiles?.length || 0), 0), tone: "blue", caption: user.role === "designer" ? "Across assigned orders" : "Across all orders" },
+      { label: "Logos sent", value: visible.reduce((total, order) => total + (order.sourceFiles || []).reduce((count, file) => count + (file.deliverables?.length || 0), 0), 0), tone: "green", caption: user.role === "designer" ? "Across assigned orders" : "Across all orders" }
     ] : [])
   ];
   const fileProgress = visible.map((order) => {

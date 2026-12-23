@@ -69,6 +69,14 @@
   width: 14px;
 }
 
+.text-button .loading-spinner {
+  display: inline-block;
+  height: 13px;
+  margin-right: 6px;
+  vertical-align: -2px;
+  width: 13px;
+}
+
 @keyframes loading-spin {
   to { transform: rotate(360deg); }
 }

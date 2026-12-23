@@ -310,6 +310,13 @@ export function shareFileWithAdmins(fileId: string) {
   return request<{ sharedCount: number; skippedCount: number }>(`/shares/files/${fileId}/admin`, { method: "POST" });
 }
 
+export function shareFilesWithAdmins(fileIds: string[]) {
+  return request<{ sharedCount: number; skippedCount: number }>("/shares/files/admin/bulk", {
+    method: "POST",
+    body: JSON.stringify({ fileIds })
+  });
+}
+
 export function listReceivedShares() {
   return request<ApiFileShare[]>("/shares/received");
 }
@@ -423,5 +430,12 @@ export function attachOrderDeliverables(orderNumber: string, sourceFileId: strin
   return request<ApiOrder>(`/orders/${encodeURIComponent(orderNumber)}/source-files/${encodeURIComponent(sourceFileId)}/deliverables`, {
     method: "POST",
     body: JSON.stringify({ deliverableFiles })
+  });
+}
+
+export function attachOrderDeliverablesBatch(orderNumber: string, assignments: { sourceFileId: string; deliverableFiles: { fileKey: string; name: string }[] }[]) {
+  return request<ApiOrder>(`/orders/${encodeURIComponent(orderNumber)}/deliverables`, {
+    method: "POST",
+    body: JSON.stringify({ assignments })
   });
 }

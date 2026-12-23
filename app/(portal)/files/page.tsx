@@ -5,7 +5,7 @@ import { bulkDeleteFiles, deleteReceivedShare, downloadFile, downloadFilesAsZip,
 import { getFileUrl } from "@/components/file-store";
 import { FileImagePreview } from "@/components/file-image-preview";
 import { usePortal, type CompletedFile } from "@/components/portal-context";
-import { PageHeader } from "@/components/portal-ui";
+import { LoadingIndicator, PageHeader } from "@/components/portal-ui";
 
 function FileDownload({ fileKey, legacyUrl, name }: { fileKey?: string; legacyUrl?: string; name: string }) {
 	const [url, setUrl] = useState(legacyUrl || "");
@@ -275,6 +275,7 @@ export default function FilesPage() {
 				<div><p className="eyebrow">Your file library</p><h2>Received files</h2></div>
 				<span className="team-count">{visibleReceivedShares.length + receivedFiles.length} files</span>
 			</div>
+			{deletingFiles && <LoadingIndicator label="Deleting selected files..." />}
 
 			{user.role !== "admin" && visibleReceivedShares.length > 0 && <section className="received-file-group">
 				<div className="received-file-group-heading"><h3>Shared with you</h3><span>{visibleReceivedShares.length}</span></div>
@@ -301,7 +302,7 @@ export default function FilesPage() {
 				</div>
 				{user.role === "admin" && <div className="file-bulk-actions">
 					<button className="text-button danger-text" type="button" disabled={!designerUploads.length || deletingFiles} onClick={() => void deleteAllUploadedFiles()}>
-						{deletingFiles ? "Deleting uploads..." : `Delete all designer uploads (${designerUploads.length})`}
+						{deletingFiles ? <><span className="loading-spinner" aria-hidden="true" />Deleting uploads...</> : `Delete all designer uploads (${designerUploads.length})`}
 					</button>
 				</div>}
 				{deleteMessage && <p className={deleteMessage.includes("could not") || deleteMessage.includes("Unable") ? "form-error" : "form-success"} role="status">{deleteMessage}</p>}
@@ -329,8 +330,8 @@ export default function FilesPage() {
 							}} /> Select all</label>
 							<button className="text-button" type="button" disabled={!selectedFolderFileIds.length || downloadingFiles} onClick={() => void downloadUploadedFiles(selectedFolderFileIds)}>{downloadingFiles ? "Preparing ZIP..." : `Download selected (${selectedFolderFileIds.length})`}</button>
 							<button className="text-button" type="button" disabled={!folder.allFiles.length || downloadingFiles} onClick={() => void downloadUploadedFiles(folder.allFiles.flatMap((file) => file.fileKey ? [file.fileKey] : []))}>{downloadingFiles ? "Preparing ZIP..." : "Download all"}</button>
-							<button className="text-button danger-text" type="button" disabled={!selectedFolderFileIds.length || deletingFiles} onClick={() => void deleteSelectedFiles(folder.ownerId!, folder.name, folder.allFiles, selectedFolderFileIds, false)}>Delete selected ({selectedFolderFileIds.length})</button>
-							<button className="text-button danger-text" type="button" aria-label={`Delete all files in ${folder.name}'s folder`} disabled={!folder.allFiles.length || deletingFiles} onClick={() => void deleteSelectedFiles(folder.ownerId!, folder.name, folder.allFiles, [], true)}>Delete all files in this folder</button>
+							<button className="text-button danger-text" type="button" disabled={!selectedFolderFileIds.length || deletingFiles} onClick={() => void deleteSelectedFiles(folder.ownerId!, folder.name, folder.allFiles, selectedFolderFileIds, false)}>{deletingFiles ? <><span className="loading-spinner" aria-hidden="true" />Deleting selected...</> : `Delete selected (${selectedFolderFileIds.length})`}</button>
+							<button className="text-button danger-text" type="button" aria-label={`Delete all files in ${folder.name}'s folder`} disabled={!folder.allFiles.length || deletingFiles} onClick={() => void deleteSelectedFiles(folder.ownerId!, folder.name, folder.allFiles, [], true)}>{deletingFiles ? <><span className="loading-spinner" aria-hidden="true" />Deleting folder...</> : "Delete all files in this folder"}</button>
 						</div>}
 						{folder.shares.length > 0 && <div className="file-list">{folder.shares.map((share) => <ReceivedFileRow key={share._id} share={share} selected={selectedReceivedShares.includes(share._id)} onToggle={toggleReceivedShare} fileSelected={selectedFiles.includes(share.file._id)} onFileToggle={toggleFile} onDeleteFile={folder.ownerId ? (fileId) => void deleteSelectedFiles(folder.ownerId!, folder.name, folder.allFiles, [fileId], false) : undefined} deletingFile={deletingFiles} />)}</div>}
 						<div className="file-list">{folder.files.map(renderUploadedFile)}</div>

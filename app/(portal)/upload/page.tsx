@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePortal, type Order } from "@/components/portal-context";
-import { shareFileWithAdmins, uploadFiles } from "@/components/api";
+import { shareFilesWithAdmins, uploadFiles } from "@/components/api";
 import { PageHeader } from "@/components/portal-ui";
 
 export default function UploadPage() {
@@ -25,7 +25,7 @@ export default function UploadPage() {
     setSubmitting(true);
     try {
       const uploadedFiles = files.length ? await uploadFiles(files) : [];
-      if (user.role !== "admin") await Promise.all(uploadedFiles.map((file) => shareFileWithAdmins(file._id)));
+      if (user.role !== "admin" && uploadedFiles.length) await shareFilesWithAdmins(uploadedFiles.map((file) => file._id));
       if (uploadedFiles.length) await refreshFiles();
       const sourceFiles = uploadedFiles.map((file) => ({ fileKey: file._id, name: file.originalName }));
       const order: Order = {

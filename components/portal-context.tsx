@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { io } from "socket.io-client";
-import { assignOrder as assignOrderRequest, attachOrderDeliverables as attachOrderDeliverablesRequest, createOrder as createOrderRequest, deleteOrder as deleteOrderRequest, getCurrentUser, listFiles, listNotifications, listOrders, listReceivedShares, markAllNotificationsRead as markAllNotificationsReadRequest, markNotificationRead as markNotificationReadRequest, SOCKET_URL, updateOrder as updateOrderRequest, updateUser as updateUserRequest, type ApiFile, type ApiFileShare, type ApiNotification, type ApiOrder, type ApiUser } from "./api";
+import { assignOrder as assignOrderRequest, attachOrderDeliverablesBatch as attachOrderDeliverablesBatchRequest, createOrder as createOrderRequest, deleteOrder as deleteOrderRequest, getCurrentUser, listFiles, listNotifications, listOrders, listReceivedShares, markAllNotificationsRead as markAllNotificationsReadRequest, markNotificationRead as markNotificationReadRequest, SOCKET_URL, updateOrder as updateOrderRequest, updateUser as updateUserRequest, type ApiFile, type ApiFileShare, type ApiNotification, type ApiOrder, type ApiUser } from "./api";
 
 export type Role = "admin" | "customer" | "designer";
 export type User = { username: string; password: string; role: Role; name: string; id?: string; email?: string; whatsappNumber?: string | null };
@@ -31,9 +31,9 @@ const defaultUsers: Record<string, User> = {
 };
 
 type PortalContextValue = {
-  user: User; users: Record<string, User>; orders: Order[]; files: CompletedFile[]; receivedShares: ApiFileShare[]; notifications: ApiNotification[];
+  user: User; users: Record<string, User>; orders: Order[]; files: CompletedFile[]; receivedShares: ApiFileShare[]; notifications: ApiNotification[]; refreshingOrders: boolean;
   addOrder: (order: Order) => Promise<void>; updateOrder: (id: string, patch: Partial<Order>) => Promise<void>;
-  assignOrder: (id: string, designerId: string) => Promise<void>; attachOrderDeliverables: (id: string, sourceFileId: string, files: { fileKey: string; name: string }[]) => Promise<void>; removeOrder: (id: string) => Promise<void>; addFile: (file: CompletedFile) => void;
+  assignOrder: (id: string, designerId: string) => Promise<void>; attachOrderDeliverables: (id: string, sourceFileId: string, files: { fileKey: string; name: string }[]) => Promise<void>; attachOrderDeliverablesBatch: (id: string, assignments: { sourceFileId: string; deliverableFiles: { fileKey: string; name: string }[] }[]) => Promise<void>; removeOrder: (id: string) => Promise<void>; addFile: (file: CompletedFile) => void;
   refreshFiles: () => Promise<void>; refreshReceivedShares: () => Promise<void>; removeReceivedShare: (shareId: string) => void;
   markNotificationRead: (notificationId: string) => Promise<void>; markAllNotificationsRead: () => Promise<void>;
   updateProfile: (updates: { name: string; email: string | null; whatsappNumber: string | null }) => Promise<void>;
@@ -93,6 +93,8 @@ export function PortalProvider({ children }: { children: ReactNode }) {
   const [files, setFiles] = useState<CompletedFile[]>([]);
   const [receivedShares, setReceivedShares] = useState<ApiFileShare[]>([]);
   const [notifications, setNotifications] = useState<ApiNotification[]>([]);
+  const [refreshingOrders, setRefreshingOrders] = useState(false);
+  const pendingOrderRefreshes = useRef(0);
   const refreshFiles = useCallback(async () => {
     const nextFiles = (await listFiles()).map(mapFile);
     setFiles(nextFiles);
@@ -105,7 +107,14 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setReceivedShares((current) => current.filter((share) => share._id !== shareId));
   };
   const refreshOrders = useCallback(async () => {
-    setOrders((await listOrders()).map(mapOrder));
+    pendingOrderRefreshes.current += 1;
+    setRefreshingOrders(true);
+    try {
+      setOrders((await listOrders()).map(mapOrder));
+    } finally {
+      pendingOrderRefreshes.current -= 1;
+      if (pendingOrderRefreshes.current === 0) setRefreshingOrders(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -219,7 +228,11 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     setOrders((current) => current.map((order) => order.id === id ? mapOrder(updated) : order));
   };
   const attachOrderDeliverables = async (id: string, sourceFileId: string, files: { fileKey: string; name: string }[]) => {
-    const updated = await attachOrderDeliverablesRequest(id, sourceFileId, files);
+    const updated = await attachOrderDeliverablesBatchRequest(id, [{ sourceFileId, deliverableFiles: files }]);
+    setOrders((current) => current.map((order) => order.id === id ? mapOrder(updated) : order));
+  };
+  const attachOrderDeliverablesBatch = async (id: string, assignments: { sourceFileId: string; deliverableFiles: { fileKey: string; name: string }[] }[]) => {
+    const updated = await attachOrderDeliverablesBatchRequest(id, assignments);
     setOrders((current) => current.map((order) => order.id === id ? mapOrder(updated) : order));
   };
   const removeOrder = async (id: string) => {
@@ -257,7 +270,7 @@ export function PortalProvider({ children }: { children: ReactNode }) {
     <p>Loading your workspace...</p>
     <span className="workspace-loading-track" aria-hidden="true"><span /></span>
   </main>;
-  return <PortalContext.Provider value={{ user, users, orders, files, receivedShares, notifications, addOrder, updateOrder, assignOrder, attachOrderDeliverables, removeOrder, addFile, refreshFiles, refreshReceivedShares, removeReceivedShare, markNotificationRead, markAllNotificationsRead, updateProfile, updatePassword, logout }}>{children}</PortalContext.Provider>;
+  return <PortalContext.Provider value={{ user, users, orders, files, receivedShares, notifications, refreshingOrders, addOrder, updateOrder, assignOrder, attachOrderDeliverables, attachOrderDeliverablesBatch, removeOrder, addFile, refreshFiles, refreshReceivedShares, removeReceivedShare, markNotificationRead, markAllNotificationsRead, updateProfile, updatePassword, logout }}>{children}</PortalContext.Provider>;
 }
 
 export function usePortal() {

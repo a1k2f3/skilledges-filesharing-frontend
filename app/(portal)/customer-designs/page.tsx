@@ -247,7 +247,7 @@ export default function CustomerDesignsPage() {
 			</div>
 			<div className="file-bulk-actions customer-design-delete-actions">
 				<button className="text-button danger-text" type="button" disabled={!files.length || loading || deletingCustomerFiles || Boolean(deletingCustomerId)} onClick={() => void deleteAllCustomerFiles()}>
-					{deletingCustomerFiles ? "Deleting customer designs..." : `Delete all customer designs (${files.length})`}
+					{deletingCustomerFiles ? <><span className="loading-spinner" aria-hidden="true" />Deleting customer designs...</> : `Delete all customer designs (${files.length})`}
 				</button>
 			</div>
 			{deleteMessage && <p className={deleteMessage.includes("could not") || deleteMessage.startsWith("Unable") ? "form-error" : "form-success"} role="status">{deleteMessage}</p>}
@@ -281,10 +281,10 @@ export default function CustomerDesignsPage() {
 									{downloadingSelectedCustomerId === customerId ? "Preparing ZIP..." : `Download selected (${selectedFolderFileIds.length})`}
 								</button>
 								<button className="text-button danger-text" type="button" disabled={!selectedFolderFileIds.length || customerId === "unknown-customer" || deletingCustomerFiles || Boolean(deletingCustomerId) || Boolean(downloadingSelectedCustomerId)} onClick={() => void deleteSelectedCustomerFiles(customerId, folder.customerName, folder.files)}>
-									Delete selected ({selectedFolderFileIds.length})
+									{deletingCustomerId === customerId ? <><span className="loading-spinner" aria-hidden="true" />Deleting selected...</> : `Delete selected (${selectedFolderFileIds.length})`}
 								</button>
 								<button className="text-button danger-text" type="button" disabled={!folder.files.length || deletingCustomerFiles || Boolean(deletingCustomerId) || Boolean(downloadingSelectedCustomerId)} onClick={() => void deleteCustomerFolder(customerId, folder.customerName, folder.files)}>
-									{deletingCustomerId === customerId ? "Deleting folder..." : "Delete all designs in this folder"}
+									{deletingCustomerId === customerId ? <><span className="loading-spinner" aria-hidden="true" />Deleting folder...</> : "Delete all designs in this folder"}
 								</button>
 							</div>
 							<div className="file-list">
